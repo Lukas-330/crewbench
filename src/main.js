@@ -124,6 +124,7 @@ export async function startApp({ port = 4700, hubPort = 4701, dir = path.join(RO
     const f = path.join(ROOT, 'public', path.basename(p === '/' ? 'index.html' : p)); fs.readFile(f, (e, d) => e ? send(404, 'Not found') : send(200, d, TYPES[path.extname(f)] || 'application/octet-stream'));
   });
   const wss = new WebSocketServer({ server, path: '/ui', maxPayload: 1e6, verifyClient: ({ origin, req }) => okHost(req) && origin === `http://${req.headers.host}` });
+  wss.on('error', () => {}); // ws repeats the server's errors here; without a listener a busy port crashes before the check below sees it
   // Other programs on this computer can fake headers, so the window also proves it was opened by Crewbench.
   wss.on('connection', ws => { ws.on('error', () => {}); const late = setTimeout(() => ws.close(4001), 5000); ws.once('message', raw => { clearTimeout(late); let m; try { m = JSON.parse(raw); } catch { /* refused below */ } if (typeof m?.token === 'string' && same(m.token, cfg.uiToken)) open(ws); else ws.close(4001); }); });
   const open = ws => {
