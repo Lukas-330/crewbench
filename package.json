@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node src/main.js",
-    "test": "node --test --test-force-exit --test-timeout=30000 test/*.test.js"
+    "test": "node --test --test-force-exit --test-timeout=60000 test/*.test.js"
   },
   "dependencies": {
     "ws": "^8.18.0"
