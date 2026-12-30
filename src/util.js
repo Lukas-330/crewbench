@@ -11,7 +11,9 @@ export const same = (a, b) => crypto.timingSafeEqual(Buffer.from(sha(a)), Buffer
 export const roomSecret = (mine, room) => crypto.createHmac('sha256', mine).update(room).digest('base64url');
 /** Looks up an entry by an id that came from someone else. */
 export const own = (o, id) => typeof id === 'string' && Object.hasOwn(o, id) ? o[id] : null;
-export const str = (v, max, fallback = '') => (typeof v === 'string' ? v : fallback).slice(0, max);
+/** Control characters say nothing to people and take six times their space in the crew's file. */
+export const plain = s => s.replace(/[\0-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
+export const str = (v, max, fallback = '') => plain((typeof v === 'string' ? v : fallback).slice(0, max));
 
 export function readJson(file, fallback) {
   let raw;
@@ -25,8 +27,8 @@ export function readJson(file, fallback) {
 export function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = file + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(value), { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  const text = JSON.stringify(value); fs.writeFileSync(tmp, text, { mode: 0o600 });
+  fs.renameSync(tmp, file); return text.length;
 }
 
 /** "game.Workspace.Shop" and "Workspace/Shop" both become "Workspace.Shop". */

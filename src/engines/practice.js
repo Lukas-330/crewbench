@@ -11,6 +11,14 @@ export async function runPractice({ settings, prompt, toolbox, signal, onText })
       { title: 'Add the coin counter', detail: 'Practice task', role: 'interface', after: [0] }, { title: 'Playtest it', detail: 'Practice task', role: 'tester', after: [0, 1, 2] }] });
     return 'Practice run: I split that into four tasks and wrote down the shared names. Nothing in your place is touched. Connect Claude or a local model in Settings for real work.';
   }
+  if (toolbox.check) {
+    for (let from = 0, more; from !== null; from = more ? Number(more[1]) : null) more = /Still to read: .* with from (\d+)/.exec((await use('read_changes', { from })).content[0].text);
+    await nap(ms, signal); const s = toolbox.link.state, maker = s.members[s.agents[toolbox.task.lastAgent]?.memberId];
+    // Nobody really looks here, so only other practice work can pass.
+    if (maker?.engine === 'Practice') await use('decide', { verdict: 'approve', note: 'Practice check: nobody really looked at this.' });
+    else await use('decide', { verdict: 'person', note: 'This Checker only practices, so it cannot judge real work. Look at it yourself, or choose Claude or a model for it in Settings.' });
+    return '';
+  }
   const t = toolbox.task; onText(`Looking at “${t.title}”`);
   await use('reserve_paths', { paths: [`Workspace.Practice_${t.id}`] }); await nap(ms, signal);
   onText('Working on it'); await nap(ms, signal);

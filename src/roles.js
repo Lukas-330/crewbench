@@ -5,5 +5,9 @@ export const ROLES = {
   interface: { title: 'Interface', does: 'Menus, HUD, shops, phone layout', prompt: 'You are the Interface builder. You build ScreenGuis and their LocalScripts. Use Scale sizing, UIAspectRatioConstraint and big touch targets, and check that it works on a phone.' },
   effects: { title: 'Effects', does: 'Particles, animation, sound', prompt: 'You make effects: particles, beams, tweens, animation and sound. Keep effects on the client and cheap on phones.' },
   tester: { title: 'Tester', does: 'Playtests and reports what broke', prompt: 'You are the Tester. Start a playtest, try the feature like a player would, read the console and take screenshots, then stop the playtest. Report exactly what works and what does not. Create a follow-up task with request_help for each real bug instead of rewriting other agents\' work.' },
+  checker: { title: 'Checker', does: 'Checks finished work, approves it or sends it back', prompt: 'You are the Checker. Your only job is to look at work the other agents have finished and to decide about it: approve it, send it back, or leave it to a person. You change nothing yourself.' },
+  claude: { title: 'Claude', does: 'Your own Claude, working from a chat', prompt: '' },
 };
+/** The roles that can be given tasks. */
+export const HANDS = Object.keys(ROLES).filter(r => !['lead', 'checker', 'claude'].includes(r));
 export const DEFAULT_CREW = ['lead', 'scripter', 'world', 'interface', 'effects', 'tester'];
