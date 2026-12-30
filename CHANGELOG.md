@@ -2,6 +2,48 @@
 
 Newest version first. How to update without losing your crew: see **Update** in the [guide](README.md#update).
 
+## 1.2.0 (30 December 2026)
+
+Made because an update looked as if a whole crew was gone. It was still there, in the old download folder.
+
+### New
+
+- **Crews that stay.** They are saved in one fixed place on your computer, so an update no longer loses them. Crews from 1.0 and 1.1 are found and brought over with one click.
+- **A username you choose once** and keep in all your crews. Nobody in a crew has the same name as somebody else.
+- **No two of your crews with the same name.** Crews can be renamed and deleted.
+- **Joined once, always a member.** Friends get back in by themselves whenever the host is online, also after a restart. No new invite, no account.
+- **Look while the host is away.** Members can read the board, the chat, the notes and the reviews as they were.
+- **A backup of each day** you use a crew, for the last seven days.
+
+### Safer
+
+- The host has to prove itself before anybody signs in, so nobody can pose as the host, not even at an old address. A removed member does not learn the new address.
+- A Crewbench folder that somebody else prepared gets neither your sign-in nor your other crews. After bringing a crew over, you pick its place in Studio again.
+- Names that only look like somebody else's, for example with a zero for an o, get a mark.
+- The Invite button shows how the crew is open: Wi-Fi or Internet.
+
+### Fixed
+
+- A damaged crew file opened as an empty crew without a word. Now the newest backup opens, with a note about it, and a crew that cannot be read is never written over.
+- A second program on the same data could overwrite the work of the first one.
+- When the disk is full, the window says that the crew cannot be saved.
+- An invite for the internet only appears once the link really works. Crewbench keeps trying by itself, and you can call it off.
+- Friends stayed locked out when the host's address changed while Crewbench was running: after sleep, in another network, when Wi-Fi came up late, or when an internet link died without a word. Crewbench notices this now and tells them the new address.
+- An edit made just as the connection broke could be missing in Review for good.
+- A Claude chat that reads the crew while the host is away is told how old that is.
+
+### Tested
+
+- 158 automatic tests, among them the attacks and the lost and damaged files above.
+- A real crew from an earlier version, brought over from the old download folder with one click: nothing missing.
+- A host who restarts, on the home network: the friend was back after about two seconds.
+- The same over the real internet: 35 seconds after the new link worked, without a new invite. Cloudflare took 11 and 13 minutes to get the two links ready that night. (Both sides ran on one computer.)
+- Crews in which one side uses 1.0 or 1.1 and the other one 1.2.
+
+### Not tested yet
+
+- This version on a Mac, and between two computers in different places.
+
 ## 1.1.0 (30 December 2026)
 
 Made after a first long session of about six hours with two people.

@@ -13,23 +13,26 @@ You need [Node.js](https://nodejs.org) 22 or newer and Roblox Studio, on Windows
 3. Start it:
    - **Windows:** double-click `start.bat`. If Windows warns about a downloaded file, choose *More info*, then *Run anyway*.
    - **Mac:** open Terminal, type `sh` and a space, drag `start.sh` into the window and press Enter. Double-clicking `start.command` works too. If macOS blocks it, open System Settings, *Privacy & Security*, and choose *Open Anyway*.
-4. Your browser opens Crewbench. Write your name, then start a crew or paste a friend's invite under **Join a crew**.
+4. Your browser opens Crewbench. Choose a username, then start a crew or paste a friend's invite under **Join a crew**. You choose the username once and keep it in all your crews.
 
 The first start downloads one small package. Crewbench runs in the black window (Windows) or the Terminal window (Mac): keep it open while you work, and close it to stop Crewbench. Closing only the browser tab does not stop it.
 
-Never share your `data` folder. It holds your crews and your private keys.
+Your crews are saved in the folder `.crewbench` in your home folder, not in the download. Never share that folder: it holds your crews and your private keys. Crewbench keeps a copy of each crew you started for every day you use it, for the last seven days, in `.crewbench/data/rooms/backup`. If a crew's file is ever damaged, Crewbench opens the newest copy and tells you.
+
+Do two people share one account on a computer? Then set `CREWBENCH_DATA` to a different folder for each of them, or they are the same person to Crewbench.
 
 ## Update
 
 What is new in each version: [patch notes](CHANGELOG.md).
 
 1. Close Crewbench: the black window or Terminal window it runs in, and its browser tab.
-2. Download the new ZIP and unpack it into a new folder. Do not start it yet.
-3. Move the `data` folder from the old Crewbench folder into the new one, next to `start.bat`. If you are asked about files that already exist, choose *Replace*.
-4. Start the new one. Settings shows the version.
-5. Keep the old folder until you have seen your crew in the new one, but do not start it again.
+2. Download the new ZIP, unpack it and start it. Your crews are there.
 
-Everyone updates their own computer, the host first. Old and new versions work together, but some new things need the new version on both sides. If you use an Internet link, open it again and send your friends the new invite. Without their `data` folder, friends join as a new person.
+**Coming from 1.0 or 1.1?** Those versions kept your crews inside the download folder. Crewbench looks for them next to the new folder and shows what it found; press **Bring it over**. If nothing shows up, press **Look for earlier crews**, which searches Downloads, Desktop and Documents. Your crews are copied, and the old folder stays as it is. Do not go on using the old version afterwards, or you have the same crew twice.
+
+**Friends get back in by themselves once you and they have 1.2.** A friend who still uses 1.0 or 1.1 needs a new invite whenever your address changes.
+
+Everyone updates their own computer. Old and new versions work together in one crew, but some new things need the new version on both sides.
 
 ## Get ready
 
@@ -52,7 +55,9 @@ The Overview screen walks you through these.
 - **Same Wi-Fi** works at once for people on your network.
 - **Internet** works from anywhere. The first time, press **Get it for me**: Crewbench downloads Cloudflare's free `cloudflared` and checks it against the published checksum. Only the host needs it.
 
-Internet links change each time you open one, so send a new invite after a restart. The host's Crewbench has to be running for the crew to work together. Choose **Closed** when you are done.
+Each friend needs the invite only once. Crewbench remembers how you share a crew and opens it the same way whenever you open the crew. Friends who have joined get back in by themselves as soon as you are online. While you are away, they can read the board, the chat and the notes as they were. Choose **Closed** when nobody should get in.
+
+An internet link usually works after a few seconds, but on some days it takes ten minutes or longer. The invite appears when it does. Links come from a free Cloudflare service without any promise; when it has a bad day, Crewbench keeps trying.
 
 **5. Connect your own Claude, if you like.** In Settings, under **Your Claude**, press **Connect**. Then open a new Claude chat and say, for example: *I'm working on My Game in Crewbench. Have a look at the crew and tell me what is going on.* That Claude works in the crew that is open in your Crewbench, as you: it sees the board, the chat and the reviews, can plan and hand out work, and can build in the place itself. Everyone in the crew can do this with their own Claude.
 
@@ -86,8 +91,10 @@ Internet links change each time you open one, so send a new invite after a resta
 - Reserving is exact for script edits. For build scripts it catches honest mistakes only.
 - Your own Claude can do in the crew what you can do in the window, except removing people, inviting, and changing settings. Chat, notes and code come from other people, so read what it wants to do before you agree to something unusual.
 - The Checker catches many mistakes, not all. Play your game yourself before you publish it.
-- A key for a hosted model is stored unencrypted in the `data` folder.
+- A key for a hosted model is stored unencrypted in the `.crewbench` folder.
+- Usernames are unique inside a crew: if somebody already has yours, you get a short mark behind it, such as `#4f2a`. Crew names are unique among your own crews. There is no central list, so strangers elsewhere can use the same names.
+- How friends find you again: your Crewbench leaves its present address at ntfy.sh, a free public message service. Each friend has a letter box of their own there, with a random-looking name, and only you and that friend can read it. The service cannot read the messages. It does see internet addresses and times, and could tell from those who belongs together. Before a friend's Crewbench says who it is, yours has to prove that it is the real host. Start Crewbench with `CREWBENCH_MEET=off` if you do not want that; friends then need a new invite after each restart.
 
 ## For developers
 
-`npm test` runs the tests against a stand-in for Studio. `CREWBENCH_PORT`, `CREWBENCH_HUB_PORT` and `CREWBENCH_DATA` let you run two copies side by side.
+`npm test` runs the tests against a stand-in for Studio. `CREWBENCH_PORT`, `CREWBENCH_HUB_PORT` and `CREWBENCH_DATA` let you run two copies side by side. `CREWBENCH_MEET` is the address of another ntfy server, or `off`.

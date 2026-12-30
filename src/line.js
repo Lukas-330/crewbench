@@ -167,7 +167,8 @@ export class DirectLine {
       const mine = TOOLS.some(t => t.name === name); if (!mine && !this.tools().list.some(t => t.name === name)) throw plain(LOOK.includes(name) || HARMLESS.includes(name) ? this.away() : `There is no tool called ${str(name, 60)}.`);
       const l = FREE.includes(name) ? null : await this.crew(); if (l) { this.follow(c, l, READS.includes(name) || LOOK.includes(name)); await this.revive(c); }
       r = mine ? await this.does[name](c, args, l, dropped) : await this.inPlace(c, name, args, l);
-      if (typeof r === 'string') r = text(r); if (c.work && !READS.includes(name)) { const mail = this.mail(c, l); if (mail) r = { ...r, content: [...(r.content || []), { type: 'text', text: mail }] }; }
+      if (typeof r === 'string') r = text(r); if (l && l.status !== 'online') r = { ...r, content: [{ type: 'text', text: `Not connected to the crew. What this app knows of it is from ${when(l.stale || Date.now())} UTC and may have changed.` }, ...(r.content || [])] };
+      if (c.work && !READS.includes(name)) { const mail = this.mail(c, l); if (mail) r = { ...r, content: [...(r.content || []), { type: 'text', text: mail }] }; }
     } catch (e) { r = text(this.words(e), true); }
     if (!dropped()) c.heard = c.active = Date.now(); const notes = c.notice.splice(0);
     const content = [...notes.map(t => ({ type: 'text', text: t })), ...(r.content || [])].map(b => b.type === 'text' ? { ...b, text: this.clean(b.text) } : b);
@@ -186,7 +187,7 @@ export class DirectLine {
   /** Last gate for every answer: nothing that opens this app, the crew or an account gets out, not even when someone pasted it into the chat. */
   clean(t) {
     const { cfg } = this.ctx, l = this.ctx.link(), hub = this.ctx.hub?.();
-    for (const s of [cfg.me?.secret, cfg.uiToken, cfg.lineToken, cfg.settings?.apiKey, l?.key, hub?.auth?.key, l?.me?.secret, ...(cfg.rooms || []).map(r => r.key)]) if (typeof s === 'string' && s.length >= 8) t = t.replaceAll(s, '[hidden]');
+    for (const s of [cfg.me?.secret, cfg.uiToken, cfg.lineToken, cfg.settings?.apiKey, l?.key, hub?.auth?.key, l?.me?.secret, ...(cfg.rooms || []).flatMap(r => [r.key, r.me?.secret])]) if (typeof s === 'string' && s.length >= 8) t = t.replaceAll(s, '[hidden]');
     t = t.replace(/crewbench:[\w-]{12,}/g, '[invite hidden]');
     return t.length > 40000 ? `${t.slice(0, 39000)}\n\n[Cut here. ${t.length - 39000} more characters. Ask for a smaller part.]` : t;
   }
@@ -208,7 +209,7 @@ export class DirectLine {
   }
 
   // ---- names and states ----
-  get me() { return this.ctx.cfg.me.id; }
+  get me() { return (this.ctx.me?.() || this.ctx.cfg.me).id; }
   mine(w) { return w.memberId === this.me && w.via === 'claude'; }
   name(w, s = this.ctx.link()?.state || { agents: {}, members: {} }) { const a = own(s.agents, w?.agentId), m = own(s.members, w?.memberId), who = m ? nick(m.name, 40) : 'Someone who left'; return a ? `${nick(a.name, 40)} (${who})` : who; }
   chatOf(agentId) { return [...this.all.values()].find(c => c.work?.agent.id === agentId); }

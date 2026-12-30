@@ -9,6 +9,8 @@ export const sha = s => crypto.createHash('sha256').update(String(s)).digest('he
 export const same = (a, b) => crypto.timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
 /** Each crew gets its own derived secret, so no host ever sees one that works elsewhere. */
 export const roomSecret = (mine, room) => crypto.createHmac('sha256', mine).update(room).digest('base64url');
+/** Only the host and one member can make this: k is the fingerprint of that member's secret. It counts for one question (n) and one address (at). */
+export const hostProof = (k, n, at) => crypto.createHmac('sha256', k).update(`crewbench host\n${n}\n${at}`).digest('hex');
 /** Looks up an entry by an id that came from someone else. */
 export const own = (o, id) => typeof id === 'string' && Object.hasOwn(o, id) ? o[id] : null;
 /** Control characters say nothing to people and take six times their space in the crew's file. */
@@ -27,7 +29,7 @@ export function readJson(file, fallback) {
 export function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = file + '.tmp';
-  const text = JSON.stringify(value); fs.writeFileSync(tmp, text, { mode: 0o600 });
+  const text = JSON.stringify(value); fs.writeFileSync(tmp, text, { mode: 0o600, flush: true });
   fs.renameSync(tmp, file); return text.length;
 }
 
@@ -36,23 +38,30 @@ export const normPath = p => String(p || '').trim().replace(/[\\/]/g, '.').repla
   .replace(/^workspace(?=\.|$)/i, 'Workspace').replace(/\.+$/, '').slice(0, 400);
 export const overlaps = (a, b) => a === b || a.startsWith(b + '.') || b.startsWith(a + '.');
 
-const direct = new dns.promises.Resolver({ timeout: 2500, tries: 2 }); direct.setServers(['1.1.1.1', '8.8.8.8']);
-export const resolveDirect = host => direct.resolve4(host);
-/** Like the normal name lookup, but asks a public server when this computer says the name does not exist.
- *  Fresh internet links are often remembered as missing for minutes. */
+/** All quick links live at the same addresses of Cloudflare, so a link works there even before its own name is known everywhere.
+ *  A fresh name can take minutes, and computers remember "does not exist" for a while. */
+export const edge = () => dns.promises.lookup('api.trycloudflare.com', { all: true, family: 4 });
 export function lookup(host, opt, done) {
   dns.lookup(host, opt, (e, addr, fam) => {
-    if (!e || !['ENOTFOUND', 'EAI_AGAIN'].includes(e.code)) return done(e, addr, fam);
-    resolveDirect(host).then(ips => opt.all ? done(null, ips.map(address => ({ address, family: 4 }))) : done(null, ips[0], 4), () => done(e));
+    if (!e || !/\.trycloudflare\.com$/.test(host)) return done(e, addr, fam);
+    edge().then(all => opt.all ? done(null, all) : done(null, all[0].address, 4), () => done(e));
   });
 }
+export const goodUrls = v => (Array.isArray(v) ? v : []).filter(u => typeof u === 'string' && /^wss?:\/\/[\w.:[\]-]+\/hub$/.test(u) && URL.canParse(u)).slice(0, 8);
+/** Two names that people would take for the same one. */
+export const fold = s => String(s || '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+/** Marks that nobody sees, or that turn the text around. */
+export const unseen = s => String(s || '').normalize('NFKC').replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu, '');
+const TWINS = Object.fromEntries(['аaеeоoрpсcуyхxіiјjѕsԁdһhкkмmтtвbнhӏl', 'αaοoνvρpιiκkτtυu', '0o1lil|l'].flatMap(x => x.match(/../gu).map(p => [...p])));
+/** The same for names that people cannot tell apart, such as a Latin and a Cyrillic a. */
+export const looks = s => fold(unseen(s)).replace(/./gu, c => TWINS[c] || c).replaceAll('i', 'l');
 export const encodeInvite = o => 'crewbench:' + Buffer.from(JSON.stringify(o)).toString('base64url');
 export function decodeInvite(text) {
   const m = /crewbench:([\w-]+)/.exec(String(text || ''));
   if (!m) throw new Error('That does not look like a Crewbench invite.');
   let o;
   try { o = JSON.parse(Buffer.from(m[1], 'base64url').toString('utf8')); } catch { throw new Error('That invite is incomplete. Copy the whole thing.'); }
-  const urls = (Array.isArray(o.urls) ? o.urls : []).filter(u => /^wss?:\/\/[\w.:[\]-]+\/hub$/.test(u) && URL.canParse(u)).slice(0, 8);
+  const urls = goodUrls(o.urls);
   if (!urls.length || typeof o.key !== 'string' || typeof o.room !== 'string' || !/^r[0-9a-f]{12}$/.test(o.room)) throw new Error('That invite is incomplete. Copy the whole thing.');
-  return { urls, key: o.key.slice(0, 100), room: o.room, name: str(o.name, 60, 'Crew') };
+  return { urls, key: o.key.slice(0, 100), room: o.room, name: str(o.name, 60, 'Crew'), ...(o.v >= 3 ? { proves: true } : {}) };
 }

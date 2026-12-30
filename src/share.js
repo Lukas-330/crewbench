@@ -3,7 +3,8 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveDirect } from './util.js';
+import https from 'node:https';
+import { edge } from './util.js';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 export const lanUrls = port => Object.values(os.networkInterfaces()).flat().filter(i => i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254.')).map(i => `ws://${i.address}:${port}/hub`);
@@ -29,15 +30,26 @@ export async function getCloudflared(dir, fetcher = fetch, system = `${process.p
   const data = Buffer.from(await r.arrayBuffer()); if (crypto.createHash('sha256').update(data).digest('hex') !== want) throw new Error('The cloudflared download did not match its checksum, so it was thrown away.');
   const f = localBin(dir); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.tmp', name.endsWith('.tgz') ? unpack(data) : data, { mode: 0o755 }); fs.renameSync(f + '.tmp', f); return rel.tag_name;
 }
-export function openTunnel(port, onDown, dir, signal) {
+/** Does this link lead to a Crewbench hub? True, false, or null when Cloudflare itself cannot be reached from here. Asked at Cloudflare's own address, so that nobody looks up a name that does not exist yet. */
+export async function answers(host) {
+  const at = (await edge())[0].address;
+  return new Promise(r => { const q = https.get({ host, path: '/', servername: host, timeout: 6000, lookup: (h, o, cb) => o.all ? cb(null, [{ address: at, family: 4 }]) : cb(null, at, 4) }, x => { let b = ''; x.on('data', d => { if (b.length < 200) b += d; }); x.on('end', () => r(x.statusCode === 200 && b.includes('Crewbench'))); x.on('error', () => r(null)); }); q.on('timeout', () => q.destroy()); q.on('error', () => r(null)); });
+}
+export function openTunnel(port, onDown, dir, signal, { check = answers, waitMs = 900000, onSlow = () => {}, watchMs = 60000, run = spawn } = {}) {
   const bin = findCloudflared(dir); if (!bin) return Promise.reject(new Error('cloudflared is not installed yet.'));
-  const p = spawn(bin, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+  const p = run(bin, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
   const stop = () => p.kill(); signal?.addEventListener('abort', stop); if (signal?.aborted) stop();
   return new Promise((ok, no) => {
-    let log = '', url = null, up = false, dead = false; const t = setTimeout(() => { stop(); no(new Error('The internet link did not open in time. Try again.')); }, 40000);
-    // Nobody should look the name up before it exists, so the invite waits for it. Networks that block other name servers get it after a moment anyway.
-    const ready = async host => { const nap = ms => new Promise(r => setTimeout(r, ms)), end = Date.now() + 15000; let found = false; while (!found && !dead && Date.now() < end) { found = await Promise.race([resolveDirect(host).then(() => true, () => false), nap(end - Date.now()).then(() => false)]); if (!found) await nap(800); } if (!dead) { up = true; ok({ url, stop }); } };
+    let log = '', url = null, up = false, dead = false, watch; const t = setTimeout(() => { stop(); no(new Error('The internet link did not open in time. Try again.')); }, 40000);
+    // An invite is only worth something once the link works. That takes seconds, on some days ten minutes and more. A new link would start that wait again.
+    const ready = async host => {
+      const nap = ms => new Promise(r => setTimeout(r, ms)), start = Date.now(); let slow = false, works = false;
+      while (!dead && !works && Date.now() - start < waitMs) { works = await check(host).catch(() => false); if (!works && !slow && Date.now() - start > 12000) { slow = true; onSlow(); } if (!works) await nap(slow ? 5000 : 2000); }
+      if (dead) return; if (!works) { stop(); return no(new Error('Cloudflare did not get the link ready.')); } up = true; ok({ url, stop });
+      // cloudflared can go on running although its address is gone, for example after the computer slept. Only an answer of Cloudflare counts: a new link takes long, so a short break of the host's own internet must not cost the old one.
+      let miss = 0; watch = setInterval(async () => { const there = await check(host).catch(() => null); if (there !== null) miss = there ? 0 : miss + 1; if (miss >= 5) stop(); }, watchMs); watch.unref();
+    };
     p.stderr.on('data', d => { if (url) return; log += d; const m = /https:\/\/([\w-]+\.trycloudflare\.com)/.exec(log); if (m && m[1] !== 'api.trycloudflare.com') { url = `wss://${m[1]}/hub`; clearTimeout(t); ready(m[1]); } });
-    p.on('error', e => { dead = true; clearTimeout(t); no(e); }); p.on('exit', () => { dead = true; clearTimeout(t); up ? onDown() : no(new Error('cloudflared stopped before the link was ready.')); });
+    p.on('error', e => { dead = true; clearTimeout(t); no(e); }); p.on('exit', () => { dead = true; clearTimeout(t); clearInterval(watch); up ? onDown() : no(new Error('cloudflared stopped before the link was ready.')); });
   });
 }

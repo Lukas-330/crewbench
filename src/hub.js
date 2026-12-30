@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { EventEmitter } from 'node:events';
 import { WebSocketServer } from 'ws';
-import { plain, uid, secret, sha, same, str, own, readJson, writeJson, normPath, overlaps } from './util.js';
+import { hostProof, looks, unseen, plain, uid, secret, sha, same, str, own, readJson, writeJson, normPath, overlaps } from './util.js';
 import { ROLES, HANDS } from './roles.js';
 
 const COLORS = ['#F2B705', '#2F9E8F', '#E4572E', '#4C7BD9', '#B0528F', '#6B9A2F', '#C98A3B', '#6E6BD1'];
@@ -60,8 +60,8 @@ export class Hub extends EventEmitter {
   setRoom(patch) { Object.assign(this.s.room, patch); this.cast({ ev: 'room', val: this.s.room }); this.save(); }
   save() { this.saveT ||= setTimeout(() => this.flush(), 400); }
   flush() { clearTimeout(this.saveT); this.saveT = null;
-    try { this.size = writeJson(this.file, { auth: this.auth, state: this.s }); }
-    catch (e) { console.error('[hub] could not save, trying again:', e.message); if (!this.closed) this.saveT = setTimeout(() => this.flush(), 3000); }
+    try { this.size = writeJson(this.file, { auth: this.auth, state: this.s }); if (this.bad) { this.bad = false; this.emit('saved'); } }
+    catch (e) { this.bad = true; this.emit('saved', e); console.error('[hub] could not save, trying again:', e.message); if (!this.closed) this.saveT = setTimeout(() => this.flush(), 3000); }
   }
   cast(o) { const d = JSON.stringify(o); for (const ws of this.conns.values()) if (ws.readyState === 1) ws.send(d); }
   feed(who, text, extra = {}) { this.put('feed', { id: uid('f'), ts: Date.now(), ...who, text: str(text, 300), ...extra }); }
@@ -138,7 +138,7 @@ export class Hub extends EventEmitter {
   ops = {
     'member.update': (c, a) => {
       const m = { ...this.s.members[c.id] };
-      if ('name' in a) m.name = str(a.name, 30).trim() || m.name;
+      if (a.name) m.name = this.callName(c.id, a.name);
       if ('studio' in a) m.studio = a.studio ? { name: str(a.studio.name, 80), placeId: a.studio.placeId ? String(a.studio.placeId).slice(0, 20) : null, universeId: a.studio.universeId ? String(a.studio.universeId).slice(0, 20) : null, cloud: !!a.studio.cloud } : null;
       if ('engine' in a) m.engine = str(a.engine, 40);
       if ('halted' in a) m.halted = str(a.halted, 200); // why this person's agents do nothing right now, for the others
@@ -309,6 +309,7 @@ export class Hub extends EventEmitter {
     },
     'msg.send': (c, a) => {
       const w = this.who(c, a.asAgent), text = str(a.text, 8000).trim(); need(text, 'Nothing to send.');
+      const had = a.re && w.agentId && Object.values(this.s.messages).find(x => x.re === a.re && x.agentId === w.agentId); if (had) return had; // sent again after a lost connection
       return this.put('messages', { id: uid('m'), ts: Date.now(), ...w, to: a.to === 'lead' || own(this.s.agents, a.to) ? a.to : null, re: str(a.re, 20) || null, text });
     },
     'note.set': (c, a) => {
@@ -347,7 +348,7 @@ export class Hub extends EventEmitter {
     'room.kick': (c, a) => {
       need(c.id === this.s.room.hostId && a.id !== c.id, 'Only the host can remove people.');
       need(own(this.s.members, a.id), 'They already left.');
-      this.auth.banned[a.id] = true; delete this.auth.members[a.id]; this.auth.key = secret();
+      this.auth.banned[a.id] = this.auth.members[a.id] || true; delete this.auth.members[a.id]; this.auth.key = secret();
       const ws = this.conns.get(a.id); this.conns.delete(a.id); ws?.close(4003, 'removed');
       const name = this.s.members[a.id].name; this.drop(a.id);
       for (const g of Object.values(this.s.agents)) if (g.memberId === a.id) { this.unpin(g.id); this.del('agents', g.id); }
@@ -400,20 +401,23 @@ export class Hub extends EventEmitter {
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (!m || typeof m !== 'object') return;
       if (!me) {
+        // Before an app says who it is, it can ask whether this is really its host, at the address it called.
+        if (m.op === 'who') return typeof m.n === 'string' && m.n.length >= 20 && typeof m.at === 'string' && (!this.here || this.here(m.at)) ? ws.send(JSON.stringify({ ev: 'host', proof: hostProof(this.knows(m.memberId), m.n, m.at) })) : ws.close(4004, 'not here');
         if (m.op !== 'auth') return ws.close(4001, 'sign in first');
         const why = this.login(m); if (why) return ws.close(4003, why);
         clearTimeout(late); me = { id: m.memberId }; const prev = this.conns.get(me.id); this.conns.set(me.id, ws); prev?.close(4009, 'opened elsewhere');
         clearTimeout(this.timers.get(me.id)); this.timers.delete(me.id);
         const was = this.s.members[me.id], v = Number.isInteger(m.v) && m.v > 0 ? Math.min(m.v, 999) : 1;
-        this.put('members', { studio: null, engine: '', paused: null, ...was, id: me.id, v, name: str(m.name, 30).trim() || 'Builder', color: was?.color || COLORS[Object.keys(this.s.members).length % COLORS.length], online: true });
+        this.put('members', { studio: null, engine: '', paused: null, ...was, id: me.id, v, name: this.callName(me.id, m.name), color: was?.color || COLORS[Object.keys(this.s.members).length % COLORS.length], online: true });
         for (const g of Object.values(this.s.agents)) if (g.memberId === me.id) {
           if (g.status === 'off') this.put('agents', { ...g, status: 'idle' });
           if (v >= 2) this.hushed.delete(g.id);
           // What an agent reserved in the moment it was stopped, and a check an old app knows nothing about.
           if (!g.taskId) this.unlock(g.id); else if (v < 2 && this.s.tasks[g.taskId]?.check?.by === g.id) this.halt([g], 'halt');
         }
+        if (me.id === this.s.room.hostId) for (const o of Object.values(this.s.members)) if (o.id !== me.id && looks(o.name) === looks(this.s.members[me.id].name)) this.put('members', { ...o, name: this.callName(o.id, o.name) });
         if (!was) this.feed({ memberId: me.id, agentId: null }, 'joined the crew');
-        return ws.send(JSON.stringify({ ev: 'hello', v: 2, state: this.s }));
+        return ws.send(JSON.stringify({ ev: 'hello', v: 3, state: this.s }));
       }
       if (this.conns.get(me.id) !== ws) return;
       const fn = Object.hasOwn(this.ops, m.op) ? this.ops[m.op] : null; let out;
@@ -428,6 +432,17 @@ export class Hub extends EventEmitter {
       const m = this.s.members[me.id]; if (m) this.put('members', { ...m, online: false, studio: null });
       this.timers.set(me.id, setTimeout(() => this.drop(me.id), this.graceMs));
     });
+  }
+  /** What this host shares with one person only. A newcomer has nothing but the invite. */
+  knows(id) { const k = own(this.auth.members, id) || own(this.auth.banned, id); return typeof k === 'string' ? k : sha(this.auth.key); }
+  /** Whom to leave the address for: those who still hold an unused invite, and members. A new address is for all of them, because it just cut off everybody who was here. */
+  boxes(all = true) { return [sha(this.auth.key), ...Object.entries(this.auth.members).filter(([id]) => id !== this.s.room.hostId && (all || !this.conns.has(id))).map(([, k]) => k)].slice(0, 50); }
+  /** Tells everybody else why this crew is closing. */
+  goodbye(why) { for (const [id, ws] of this.conns) if (id !== this.s.room.hostId) ws.close(4003, why); }
+  /** Nobody in a crew has a name that somebody else has. A second Ana gets a mark that always stays the same. */
+  callName(id, want) {
+    const n = unseen(str(want, 30)).replaceAll('#', '').trim() || 'Builder', taken = x => Object.values(this.s.members).some(m => m.id !== id && looks(m.name) === looks(x)); if (id === this.s.room.hostId || !taken(n)) return n; // the admin never gets a mark
+    for (const k of [4, 6, 12]) { const x = `${n.slice(0, 29 - k)}#${id.slice(-k)}`; if (!taken(x)) return x; } return id;
   }
   login(m) {
     if (typeof m.memberId !== 'string' || !/^u[0-9a-f]{12}$/.test(m.memberId) || typeof m.secret !== 'string' || m.secret.length < 20) return 'bad sign-in';

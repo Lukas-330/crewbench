@@ -50,7 +50,7 @@ class OldApp {
 
 test('an app from version 1.0 survives everything version 1.1 does, and its agents stop too', async t => {
   const { hub, port, links: [a, b], agent } = await room(t, ['Ana', 'Ben'], { graceMs: 5000 }), old = new OldApp(port, hub.auth.key, person('Old')); t.after(() => old.stop()); await until(() => old.online, 'old app'); const me = old.me.id, halted = stops(b);
-  assert.equal(a.state.members[me].v, 1); assert.equal(a.state.members[a.me.id].v, 2);
+  assert.equal(a.state.members[me].v, 1); assert.equal(a.state.members[a.me.id].v, 3);
   const g = await old.call('agent.upsert', { role: 'scripter', name: 'Old scripter' }), w = await old.call('agent.upsert', { role: 'world', name: 'Old world' }), x = await agent(b), chk = await agent(a, 'checker'), chat = await agent(a, 'claude');
   // Everything new that does not take work from the old app must leave its connection alone.
   await a.call('crew.pause', { paused: true }); await a.call('crew.pause', { paused: false }); await a.call('crew.pause', { memberId: me, paused: true }); await assert.rejects(old.call('task.claim', { id: (await old.call('task.create', { title: 'Wait' })).id, agentId: g.id }), /Ana paused your agents/); await a.call('crew.pause', { memberId: me, paused: false });
@@ -68,7 +68,7 @@ test('an app from version 1.0 survives everything version 1.1 does, and its agen
 test('a newer host may say things this version does not know', async t => {
   const { WebSocketServer } = await import('ws'), srv = new WebSocketServer({ port: 0, host: '127.0.0.1' }); await new Promise(r => srv.once('listening', r)); t.after(() => srv.close()); let auth, dials = 0;
   srv.on('connection', w => { dials++; w.on('message', m => { auth = JSON.parse(m); const s = { room: {} }; for (const c of ['members', 'agents', 'tasks', 'changes', 'messages', 'feed', 'notes', 'locks']) s[c] = {}; w.send(JSON.stringify({ ev: 'hello', state: s })); w.send('{"ev":"fireworks","n":1}'); w.send('{"ev":"stop","agentIds":["a1"]}'); }); });
-  const l = new Link({ urls: [`ws://127.0.0.1:${srv.address().port}/hub`], key: 'k', me: person('Ana') }), got = stops(l); t.after(() => l.stop()); await until(() => got.length); assert.equal(auth.v, 2); assert.equal(dials, 1); assert.deepEqual(got[0].agentIds, ['a1']);
+  const l = new Link({ urls: [`ws://127.0.0.1:${srv.address().port}/hub`], key: 'k', me: person('Ana') }), got = stops(l); t.after(() => l.stop()); await until(() => got.length); assert.equal(auth.v, 3); assert.equal(dials, 1); assert.deepEqual(got[0].agentIds, ['a1']);
 });
 test('a crew saved by version 1.0 opens and works', async t => {
   const file = path.join(tmp(), 'room.json'), me = person('Ana'), g = 'a0123456789ab', was = { room: { id: 'r0123456789ab', name: 'Old', hostId: me.id, brief: '', paused: false, autoApprove: false, universeId: null, placeId: null }, members: { [me.id]: { id: me.id, name: 'Ana', color: '#fff', online: true, studio: null, engine: '' } }, agents: { [g]: { id: g, memberId: me.id, role: 'scripter', name: 'S', enabled: true, status: 'working', taskId: 't1', note: '' } },
